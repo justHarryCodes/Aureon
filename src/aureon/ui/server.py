@@ -18,6 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from ..runtime import Aureon
+from ..tools.permissions import ActionRequest, Decision
 
 log = logging.getLogger(__name__)
 STATIC_DIR = Path(__file__).parent / "static"
@@ -43,6 +44,83 @@ class NoteRequest(BaseModel):
     project: str | None = None
 
 
+class ApprovalDecision(BaseModel):
+    decision: Decision
+
+
+class FeedbackRequest(BaseModel):
+    score: float
+    comment: str = ""
+
+
+class TaskRequest(BaseModel):
+    goal: str
+
+
+class WorkflowRunRequest(BaseModel):
+    inputs: dict[str, str] = {}
+
+
+class LessonRequest(BaseModel):
+    lesson: str
+
+
+class ApprovalBroker:
+    """Shows approval requests in every open window and waits for your answer.
+
+    Nobody answering within the timeout counts as no.
+    """
+
+    def __init__(self, hub: EventHub, timeout: float = 120.0) -> None:
+        self.hub = hub
+        self.timeout = timeout
+        self.pending: dict[str, tuple[ActionRequest, threading.Event, dict]] = {}
+        self._lock = threading.Lock()
+
+    def __call__(self, request: ActionRequest) -> Decision:
+        if not self.hub.clients:
+            return Decision.DENY
+        done = threading.Event()
+        answer: dict = {}
+        with self._lock:
+            self.pending[request.id] = (request, done, answer)
+        self.hub.publish("approval", self.describe(request))
+        try:
+            if not done.wait(self.timeout):
+                self.hub.publish("approval_closed", {"id": request.id, "decision": "timeout"})
+                return Decision.DENY
+            return answer.get("decision", Decision.DENY)
+        finally:
+            with self._lock:
+                self.pending.pop(request.id, None)
+
+    @staticmethod
+    def describe(request: ActionRequest) -> dict:
+        return {
+            "id": request.id,
+            "tool": request.tool,
+            "risk": request.risk,
+            "summary": request.summary,
+            "target": request.target,
+            "preview": request.preview,
+        }
+
+    def answer(self, request_id: str, decision: Decision) -> bool:
+        with self._lock:
+            entry = self.pending.get(request_id)
+        if entry is None:
+            return False
+        _, done, answer = entry
+        answer["decision"] = decision
+        done.set()
+        self.hub.publish("approval_closed", {"id": request_id, "decision": decision.value})
+        return True
+
+    def list(self) -> list[dict]:
+        with self._lock:
+            return [self.describe(r) for r, _, _ in self.pending.values()]
+
+
 class EventHub:
     """Fans out assistant events (state changes, transcripts) to every open window."""
 
@@ -52,7 +130,7 @@ class EventHub:
         self.state = "idle"
 
     def publish(self, event: str, data: dict | None = None) -> None:
-        if event in {"idle", "listening", "transcribing", "thinking", "searching", "speaking"}:
+        if event in {"idle", "listening", "transcribing", "thinking", "searching", "speaking", "working"}:
             self.state = event
         if self.loop is None:
             return
@@ -70,6 +148,11 @@ class EventHub:
 def create_app(aureon: Aureon, voice_factory=None) -> FastAPI:
     """``voice_factory(on_event)`` returns (voice_loop, microphone); injectable for tests."""
     hub = EventHub()
+    broker = ApprovalBroker(hub, aureon.settings.approval_timeout)
+    toolbox = aureon.toolbox
+    if toolbox is not None:
+        toolbox.set_approver(broker)
+        toolbox.executor.on_event = hub.publish
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -114,6 +197,8 @@ def create_app(aureon: Aureon, voice_factory=None) -> FastAPI:
             "project": assistant.project,
             "projects": aureon.store.list_projects(),
             "embedder": aureon.store.embedder.name,
+            "tools": len(toolbox.registry) if toolbox else 0,
+            "workspace": str(toolbox.workspace.root) if toolbox else None,
         }
 
     @app.post("/api/chat")
@@ -124,7 +209,113 @@ def create_app(aureon: Aureon, voice_factory=None) -> FastAPI:
         reply = assistant.ask(request.text, on_status=hub.publish)
         hub.publish("reply", {"text": reply.text, "sources": reply.sources, "source": "text"})
         hub.publish("idle")
-        return {"text": reply.text, "sources": reply.sources, "searched": reply.searched}
+        return {
+            "text": reply.text,
+            "sources": reply.sources,
+            "searched": reply.searched,
+            "tools_used": reply.tools_used,
+            "files": reply.files,
+        }
+
+    @app.post("/api/feedback")
+    def feedback(request: FeedbackRequest) -> dict:
+        if aureon.learning is None:
+            raise HTTPException(400, "Learning is turned off")
+        lesson = assistant.rate_last(max(0.0, min(1.0, request.score)), request.comment)
+        return {"recorded": True, "lesson": lesson}
+
+    @app.get("/api/approvals")
+    def approvals() -> list[dict]:
+        return broker.list()
+
+    @app.post("/api/approvals/{request_id}")
+    def answer_approval(request_id: str, body: ApprovalDecision) -> dict:
+        if not broker.answer(request_id, body.decision):
+            raise HTTPException(404, "That request is no longer waiting")
+        return {"answered": request_id}
+
+    def need_tools():
+        if toolbox is None:
+            raise HTTPException(400, "Tools are turned off (TOOLS_ENABLED=false)")
+        return toolbox
+
+    @app.get("/api/tools")
+    def tools() -> list[dict]:
+        box = need_tools()
+        return [
+            {"name": t.name, "category": t.category, "risk": t.risk, "description": t.description}
+            for t in box.registry.all()
+        ]
+
+    @app.get("/api/audit")
+    def audit(limit: int = 100) -> list[dict]:
+        box = need_tools()
+        return [e.__dict__ for e in box.audit.recent(limit)] if box.audit else []
+
+    @app.get("/api/tasks")
+    def tasks() -> list[dict]:
+        box = need_tools()
+        return box.tasks.recent() if box.tasks else []
+
+    @app.post("/api/tasks")
+    def run_task(request: TaskRequest) -> dict:
+        box = need_tools()
+        if not request.goal.strip():
+            raise HTTPException(400, "Say what the task is")
+        hub.publish("working")
+        try:
+            result = box.orchestrator.run(request.goal, on_status=hub.publish)
+        finally:
+            hub.publish("idle")
+        hub.publish("reply", {"text": result.summary, "sources": result.sources, "source": "task"})
+        return {
+            "task_id": result.task_id,
+            "status": result.status,
+            "summary": result.summary,
+            "files": result.files,
+            "steps": [
+                {"title": s.title, "specialist": s.specialist, "status": s.status} for s in result.plan.steps
+            ],
+        }
+
+    @app.get("/api/workflows")
+    def workflows() -> list[dict]:
+        box = need_tools()
+        return [w.__dict__ for w in box.workflows.list()]
+
+    @app.post("/api/workflows/{name}/run")
+    def run_workflow(name: str, request: WorkflowRunRequest) -> dict:
+        box = need_tools()
+        workflow = box.workflows.get(name)
+        if workflow is None:
+            raise HTTPException(404, "No such workflow")
+        run = box.workflow_runner().run(workflow, request.inputs, on_status=hub.publish)
+        hub.publish("idle")
+        return {"ok": run.ok, "error": run.error, "outputs": run.outputs}
+
+    @app.delete("/api/workflows/{name}")
+    def delete_workflow(name: str) -> dict:
+        if not need_tools().workflows.delete(name):
+            raise HTTPException(404, "No such workflow")
+        return {"deleted": name}
+
+    @app.get("/api/lessons")
+    def lessons() -> list[dict]:
+        if aureon.learning is None:
+            return []
+        return [lesson.__dict__ for lesson in aureon.learning.list_lessons()]
+
+    @app.post("/api/lessons")
+    def add_lesson(request: LessonRequest) -> dict:
+        if aureon.learning is None or not request.lesson.strip():
+            raise HTTPException(400, "Can't save that lesson")
+        return {"id": aureon.learning.add_lesson(request.lesson, source="user")}
+
+    @app.delete("/api/lessons/{lesson_id}")
+    def delete_lesson(lesson_id: int) -> dict:
+        if aureon.learning is None or not aureon.learning.delete_lesson(lesson_id):
+            raise HTTPException(404, "No such lesson")
+        return {"deleted": lesson_id}
 
     @app.post("/api/conversation/new")
     def new_conversation() -> dict:
@@ -214,4 +405,5 @@ def create_app(aureon: Aureon, voice_factory=None) -> FastAPI:
 
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
     app.state.hub = hub
+    app.state.broker = broker
     return app

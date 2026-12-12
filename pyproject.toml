@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aureon"
-version = "0.1.0"
+version = "0.2.0"
 description = "Aureon: a personal, local-first voice AI assistant"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -30,10 +30,14 @@ voice = [
 embeddings = ["fastembed>=0.3"]
 # Native desktop window (uses Edge WebView2 on Windows).
 desktop = ["pywebview>=5.0"]
-# Reading PDF files into the knowledge base.
-documents = ["pypdf>=4.0"]
-all = ["aureon[voice,embeddings,desktop,documents]"]
-dev = ["pytest>=8", "ruff>=0.5"]
+# Reading and writing PDF, Word, Excel and PowerPoint files.
+documents = ["pypdf>=4.0", "python-docx>=1.1", "openpyxl>=3.1", "python-pptx>=0.6.23"]
+# Browser automation. On Windows it drives your installed Microsoft Edge.
+browser = ["playwright>=1.44"]
+# Screenshots, mouse and keyboard control.
+screen = ["mss>=9.0", "pyautogui>=0.9.54"]
+all = ["aureon[voice,embeddings,desktop,documents,browser,screen]"]
+dev = ["pytest>=8", "ruff>=0.5", "pypdf>=4.0", "python-docx>=1.1", "openpyxl>=3.1"]
 
 [project.scripts]
 aureon = "aureon.__main__:main"
@@ -42,7 +46,7 @@ aureon = "aureon.__main__:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-aureon = ["ui/static/*"]
+aureon = ["ui/static/*", "evals/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

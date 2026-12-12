@@ -37,8 +37,8 @@ def _int(name: str, default: int) -> int:
         return default
 
 
-def _list(name: str, default: str) -> list[str]:
-    return [item.strip() for item in _get(name, default).split(",") if item.strip()]
+def _list(name: str, default: str, sep: str = ",") -> list[str]:
+    return [item.strip() for item in _get(name, default).split(sep) if item.strip()]
 
 
 @dataclass
@@ -86,6 +86,21 @@ class Settings:
     ui_host: str = "127.0.0.1"
     ui_port: int = 8765
 
+    # Phase two: tools, permissions, agents.
+    tools_enabled: bool = True
+    workspace: Path = field(default_factory=lambda: Path("./workspace"))
+    tool_allowlist: list[str] = field(default_factory=list)
+    tool_denylist: list[str] = field(default_factory=list)
+    approval_timeout: float = 120.0
+    max_tool_steps: int = 12
+    code_shell: str = ""
+    code_timeout: float = 60.0
+    browser_enabled: bool = True
+    browser_headless: bool = False
+    browser_channel: str = ""
+    screen_enabled: bool = True
+    learning_enabled: bool = True
+
     @property
     def db_path(self) -> Path:
         return self.data_dir / "aureon.db"
@@ -130,6 +145,19 @@ class Settings:
             input_device=_get("INPUT_DEVICE"),
             ui_host=_get("UI_HOST", "127.0.0.1"),
             ui_port=_int("UI_PORT", 8765),
+            tools_enabled=_bool("TOOLS_ENABLED", True),
+            workspace=Path(_get("AUREON_WORKSPACE", "./workspace")),
+            tool_allowlist=_list("TOOL_ALLOWLIST", "", sep=";"),
+            tool_denylist=_list("TOOL_DENYLIST", "", sep=";"),
+            approval_timeout=_float("APPROVAL_TIMEOUT", 120.0),
+            max_tool_steps=_int("MAX_TOOL_STEPS", 12),
+            code_shell=_get("CODE_SHELL").lower(),
+            code_timeout=_float("CODE_TIMEOUT", 60.0),
+            browser_enabled=_bool("BROWSER_ENABLED", True),
+            browser_headless=_bool("BROWSER_HEADLESS", False),
+            browser_channel=_get("BROWSER_CHANNEL"),
+            screen_enabled=_bool("SCREEN_ENABLED", True),
+            learning_enabled=_bool("LEARNING_ENABLED", True),
         )
 
     def ensure_dirs(self) -> None:

@@ -58,3 +58,49 @@ def make_assistant(settings, store):
         return Assistant(settings, llm, store, KnowledgeBase(store), researcher)
 
     return _make
+
+
+class RecordingApprover:
+    """Answers every approval request the same way and remembers what was asked."""
+
+    def __init__(self, decision=None) -> None:
+        from aureon.tools.permissions import Decision
+
+        self.decision = decision or Decision.ALLOW
+        self.requests = []
+
+    def __call__(self, request):
+        self.requests.append(request)
+        return self.decision
+
+
+@pytest.fixture
+def tool_settings(tmp_path) -> Settings:
+    return Settings(
+        data_dir=tmp_path / "data",
+        workspace=tmp_path / "ws",
+        embedding_backend="hash",
+        user_name="Harry",
+        browser_enabled=False,
+        screen_enabled=False,
+        memory_auto_extract=False,
+    )
+
+
+@pytest.fixture
+def make_tool_assistant(tool_settings, store):
+    """An assistant with the real toolbox, a scripted model and a scripted approver."""
+    from aureon.learning import CorrectionLearner, LearningStore
+    from aureon.toolbox import build_toolbox
+
+    def _make(replies=None, fast_reply="[]", decision=None, learning=False):
+        llm = FakeLLM(replies, fast_reply)
+        approver = RecordingApprover(decision)
+        knowledge = KnowledgeBase(store)
+        box = build_toolbox(tool_settings, llm, store, knowledge, None, approver)
+        lessons = LearningStore(store) if learning else None
+        learner = CorrectionLearner(llm, lessons) if lessons else None
+        assistant = Assistant(tool_settings, llm, store, knowledge, None, box, lessons, learner)
+        return assistant, approver
+
+    return _make

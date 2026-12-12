@@ -96,6 +96,35 @@ def run_doctor(settings: Settings) -> int:
     )
 
     line(OK if _has("ddgs") or _has("duckduckgo_search") else WARN, "Web research (DuckDuckGo)")
+
+    if settings.tools_enabled:
+        line(OK, f"Tools on; workspace folder: {Path(settings.workspace).resolve()}")
+        for module, package, what in (
+            ("pypdf", "pypdf", "PDF reading"),
+            ("docx", "python-docx", "Word documents"),
+            ("openpyxl", "openpyxl", "Excel spreadsheets"),
+        ):
+            line(OK if _has(module) else WARN, what if _has(module) else f"{what}: {package} not installed",
+                 "" if _has(module) else 'pip install -e ".[documents]"')
+        if settings.browser_enabled:
+            line(
+                OK if _has("playwright") else WARN,
+                "Browser automation (Playwright)" if _has("playwright") else "Playwright not installed",
+                "" if _has("playwright") else 'pip install -e ".[browser]"  (uses your installed Edge)',
+            )
+        if settings.screen_enabled:
+            ready = _has("mss") and _has("pyautogui")
+            line(
+                OK if ready else WARN,
+                "Screen control (mss, pyautogui)" if ready else "Screen control packages not installed",
+                "" if ready else 'pip install -e ".[screen]"',
+            )
+            if not settings.gemini_api_key:
+                line(WARN, "Screen understanding needs a Gemini key", "Add GEMINI_API_KEY to .env")
+        if settings.tool_allowlist:
+            line(OK, f"Allowlist: {'; '.join(settings.tool_allowlist)}")
+    else:
+        line(WARN, "Tools are off (TOOLS_ENABLED=false): Aureon can talk but not act")
     print(f"\nData folder: {settings.data_dir.resolve()}")
     print("All good!" if problems == 0 else f"{problems} problem(s) to fix.")
     return 1 if problems else 0
