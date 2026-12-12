@@ -1,0 +1,57 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aureon"
+version = "0.1.0"
+description = "Aureon: a personal, local-first voice AI assistant"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "httpx>=0.27",
+    "python-dotenv>=1.0",
+    "numpy>=1.26",
+    "fastapi>=0.110",
+    "uvicorn>=0.29",
+    "ddgs>=9.0",
+]
+
+[project.optional-dependencies]
+# Microphone, wake word, speech-to-text and text-to-speech.
+voice = [
+    "sounddevice>=0.4.6",
+    "faster-whisper>=1.0",
+    "openwakeword>=0.6",
+    "piper-tts>=1.2",
+    "pyttsx3>=2.90",
+]
+# Local, free semantic embeddings for memory and knowledge search.
+embeddings = ["fastembed>=0.3"]
+# Native desktop window (uses Edge WebView2 on Windows).
+desktop = ["pywebview>=5.0"]
+# Reading PDF files into the knowledge base.
+documents = ["pypdf>=4.0"]
+all = ["aureon[voice,embeddings,desktop,documents]"]
+dev = ["pytest>=8", "ruff>=0.5"]
+
+[project.scripts]
+aureon = "aureon.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+aureon = ["ui/static/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["B905"]
