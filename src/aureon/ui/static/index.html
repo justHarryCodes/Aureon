@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Aureon</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand">
+      <div id="orb" class="orb idle"></div>
+      <div>
+        <h1 id="name">Aureon</h1>
+        <p id="state" class="muted">Starting…</p>
+      </div>
+    </div>
+
+    <button id="voiceBtn" class="primary">Start listening</button>
+    <p id="voiceHint" class="muted small">Say “Aureon” to wake me once listening is on.</p>
+
+    <label class="small muted" for="project">Project</label>
+    <input id="project" list="projects" placeholder="None (general)" />
+    <datalist id="projects"></datalist>
+
+    <nav class="tabs">
+      <button data-tab="chat" class="active">Conversation</button>
+      <button data-tab="memory">Memory</button>
+      <button data-tab="knowledge">Knowledge</button>
+    </nav>
+    <button id="newChat" class="ghost">New conversation</button>
+    <p id="health" class="muted small"></p>
+  </aside>
+
+  <main>
+    <section id="tab-chat" class="tab active">
+      <div id="messages" class="messages"></div>
+      <form id="chatForm" class="composer">
+        <input id="chatInput" autocomplete="off" placeholder="Type to Aureon…" />
+        <button class="primary" type="submit">Send</button>
+      </form>
+    </section>
+
+    <section id="tab-memory" class="tab">
+      <h2>What Aureon remembers</h2>
+      <form id="memoryForm" class="row">
+        <input id="memoryInput" placeholder="Add something to remember…" />
+        <button class="primary" type="submit">Remember</button>
+      </form>
+      <ul id="memoryList" class="list"></ul>
+    </section>
+
+    <section id="tab-knowledge" class="tab">
+      <h2>Knowledge base</h2>
+      <p class="muted small">Add a file or folder from this computer. It’s filed under the
+        project above, or as general knowledge if no project is set.</p>
+      <form id="ingestForm" class="row">
+        <input id="ingestPath" placeholder="C:\Users\you\Documents\notes" />
+        <button class="primary" type="submit">Add</button>
+      </form>
+      <details>
+        <summary>Or paste a note</summary>
+        <form id="noteForm" class="stack">
+          <input id="noteTitle" placeholder="Title" />
+          <textarea id="noteText" rows="6" placeholder="Note text"></textarea>
+          <button class="primary" type="submit">Save note</button>
+        </form>
+      </details>
+      <p id="ingestResult" class="muted small"></p>
+      <ul id="docList" class="list"></ul>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
