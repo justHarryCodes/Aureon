@@ -1,6 +1,6 @@
 # Roadmap
 
-## 2026: Make it useful (phase one, this version)
+## 2026: Make it useful (phase one)
 
 - [x] Natural voice conversations
 - [x] Wake-word detection
@@ -13,11 +13,17 @@
 Milestone: sit at the computer, call Aureon, and have an intelligent conversation that
 uses your accumulated context.
 
-## 2027: Make it capable
+## 2027: Make it capable (phase two, this version)
 
-Coding and debugging assistant, browser automation, computer and screen interaction,
-advanced document analysis, multiple specialist agents, task planning and execution,
-personal workflow automation, learning from corrections and evaluations.
+- [x] Coding and debugging assistant
+- [x] Browser automation
+- [x] Computer and screen interaction
+- [x] Advanced document analysis
+- [x] Multiple specialist agents
+- [x] Task planning and execution
+- [x] Personal workflow automation
+- [x] Learning from corrections and evaluations
+- [x] Permission checks, an allowlist and an audit log for every action
 
 Milestone: delegate real software development and research tasks, with review and
 permissions.

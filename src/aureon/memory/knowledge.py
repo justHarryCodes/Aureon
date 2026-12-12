@@ -7,6 +7,7 @@ import logging
 from dataclasses import dataclass
 from pathlib import Path
 
+from ..documents import OFFICE_SUFFIXES, DocumentError, extract
 from .store import ChunkHit, MemoryStore
 
 log = logging.getLogger(__name__)
@@ -72,14 +73,11 @@ def chunk_text(text: str, max_chars: int = 900, overlap: int = 150) -> list[str]
 
 
 def read_document(path: Path) -> str:
-    suffix = path.suffix.lower()
-    if suffix == ".pdf":
+    if path.suffix.lower() in OFFICE_SUFFIXES:
         try:
-            from pypdf import PdfReader
-        except ImportError as exc:
-            raise RuntimeError("Install pypdf to read PDFs: pip install pypdf") from exc
-        reader = PdfReader(str(path))
-        return "\n\n".join(page.extract_text() or "" for page in reader.pages)
+            return extract(path).text
+        except DocumentError as exc:
+            raise RuntimeError(str(exc)) from exc
     return path.read_text(encoding="utf-8", errors="ignore")
 
 
@@ -117,7 +115,7 @@ class KnowledgeBase:
         )
         for file in files:
             suffix = file.suffix.lower()
-            if suffix not in TEXT_SUFFIXES and suffix != ".pdf":
+            if suffix not in TEXT_SUFFIXES and suffix not in OFFICE_SUFFIXES:
                 result.skipped.append(str(file))
                 continue
             try:

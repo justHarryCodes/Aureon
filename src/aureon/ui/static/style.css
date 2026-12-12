@@ -68,3 +68,22 @@ input:focus, textarea:focus { outline: none; border-color: var(--accent); }
   justify-content: space-between; align-items: center; gap: 10px; }
 .list li span.meta { color: var(--muted); font-size: 12px; }
 details summary { cursor: pointer; color: var(--muted); margin: 6px 0; }
+
+.msg .actions { margin-top: 6px; display: flex; gap: 6px; }
+.msg .actions button { padding: 2px 8px; font-size: 12px; background: transparent; color: var(--muted); }
+.msg .actions button.chosen { color: var(--accent); }
+.msg .tools { margin-top: 6px; font-size: 12px; color: var(--muted); }
+.msg.activity { align-self: flex-start; color: var(--muted); font-size: 12.5px; background: none;
+  padding: 2px 15px; }
+.modal { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); display: flex;
+  align-items: center; justify-content: center; z-index: 10; }
+.modal.hidden { display: none; }
+.modal .card { background: var(--panel); border-radius: var(--radius); padding: 22px; width: min(640px, 92vw);
+  max-height: 85vh; overflow-y: auto; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5); }
+.modal pre { background: var(--bg); padding: 12px; border-radius: 10px; white-space: pre-wrap;
+  font-size: 12.5px; max-height: 45vh; overflow-y: auto; }
+.modal pre:empty { display: none; }
+button.danger-solid { background: var(--danger); color: #1a0505; font-weight: 600; }
+.list li.denied { border-left: 3px solid var(--danger); }
+.list li.allowed { border-left: 3px solid var(--accent); }
+.list li pre { white-space: pre-wrap; font-size: 12px; color: var(--muted); margin: 6px 0 0; }

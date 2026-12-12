@@ -27,6 +27,9 @@
       <button data-tab="chat" class="active">Conversation</button>
       <button data-tab="memory">Memory</button>
       <button data-tab="knowledge">Knowledge</button>
+      <button data-tab="tasks">Tasks &amp; workflows</button>
+      <button data-tab="lessons">Lessons</button>
+      <button data-tab="activity">Activity log</button>
     </nav>
     <button id="newChat" class="ghost">New conversation</button>
     <p id="health" class="muted small"></p>
@@ -69,7 +72,56 @@
       <p id="ingestResult" class="muted small"></p>
       <ul id="docList" class="list"></ul>
     </section>
+
+    <section id="tab-tasks" class="tab">
+      <h2>Give Aureon a task</h2>
+      <p class="muted small">For bigger jobs: Aureon plans the steps, hands each to a specialist
+        (researcher, software engineer, computer operator, analyst) and reports back. Anything that
+        changes files, runs code, clicks or types asks you first.</p>
+      <form id="taskForm" class="stack">
+        <textarea id="taskGoal" rows="3"
+          placeholder="e.g. Find why the tests fail in C:\code\myapp and fix them"></textarea>
+        <button class="primary" type="submit">Plan and run</button>
+      </form>
+      <div id="taskProgress" class="muted small"></div>
+      <h2>Workflows</h2>
+      <p class="muted small">Saved, repeatable routines. Ask Aureon to “save that as a workflow”, or
+        add JSON files to data\workflows.</p>
+      <ul id="workflowList" class="list"></ul>
+      <h2>Recent tasks</h2>
+      <ul id="taskList" class="list"></ul>
+    </section>
+
+    <section id="tab-lessons" class="tab">
+      <h2>What Aureon has learned from your corrections</h2>
+      <p class="muted small">When you correct Aureon, or give an answer a thumbs down with a reason,
+        it saves a lesson and follows it next time. Add your own or remove any here.</p>
+      <form id="lessonForm" class="row">
+        <input id="lessonInput" placeholder="When I ask for code, always include tests." />
+        <button class="primary" type="submit">Add</button>
+      </form>
+      <ul id="lessonList" class="list"></ul>
+    </section>
+
+    <section id="tab-activity" class="tab">
+      <h2>Activity log</h2>
+      <p class="muted small">Every action Aureon tried, whether you allowed it, and what happened.</p>
+      <ul id="auditList" class="list"></ul>
+    </section>
   </main>
+
+  <div id="approval" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="card">
+      <p class="muted small" id="approvalRisk"></p>
+      <h2 id="approvalSummary"></h2>
+      <pre id="approvalPreview"></pre>
+      <div class="row">
+        <button id="approveOnce" class="primary">Allow</button>
+        <button id="approveSession">Allow for this session</button>
+        <button id="approveDeny" class="danger-solid">Don't allow</button>
+      </div>
+    </div>
+  </div>
 
   <script src="/static/app.js"></script>
 </body>

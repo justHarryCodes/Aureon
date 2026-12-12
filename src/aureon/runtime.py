@@ -7,8 +7,10 @@ from dataclasses import dataclass
 
 from .agent import Assistant
 from .config import Settings
+from .learning import CorrectionLearner, LearningStore
 from .llm import build_router
 from .memory import KnowledgeBase, MemoryStore, make_embedder
+from .toolbox import Toolbox, build_toolbox
 from .tools import WebResearcher
 
 log = logging.getLogger(__name__)
@@ -20,6 +22,8 @@ class Aureon:
     store: MemoryStore
     knowledge: KnowledgeBase
     assistant: Assistant
+    toolbox: Toolbox | None = None
+    learning: LearningStore | None = None
 
 
 def build(settings: Settings | None = None) -> Aureon:
@@ -35,8 +39,12 @@ def build(settings: Settings | None = None) -> Aureon:
         log.info("Re-indexed %d memories and notes for %s", reindexed, embedder.name)
     knowledge = KnowledgeBase(store)
     researcher = WebResearcher() if settings.research_enabled else None
-    assistant = Assistant(settings, build_router(settings), store, knowledge, researcher)
-    return Aureon(settings, store, knowledge, assistant)
+    llm = build_router(settings)
+    toolbox = build_toolbox(settings, llm, store, knowledge, researcher) if settings.tools_enabled else None
+    learning = LearningStore(store) if settings.learning_enabled else None
+    learner = CorrectionLearner(llm, learning) if learning is not None else None
+    assistant = Assistant(settings, llm, store, knowledge, researcher, toolbox, learning, learner)
+    return Aureon(settings, store, knowledge, assistant, toolbox, learning)
 
 
 def build_voice_loop(app: Aureon, on_event=None):

@@ -16,6 +16,24 @@ from .wakeword import WakeWordDetector
 log = logging.getLogger(__name__)
 
 EventCallback = Callable[[str, dict], None]
+_YES = re.compile(r"\b(yes|yeah|yep|sure|ok(ay)?|go ahead|do it|allow( it)?|approved?|fine)\b", re.I)
+_NO = re.compile(r"\b(no|nope|don'?t|do not|stop|cancel|deny|wait)\b", re.I)
+_NO_PROBLEM = re.compile(r"\bno (problem|worries)\b", re.I)
+_ALWAYS = re.compile(r"\b(always|every time|for (this|the) session)\b", re.I)
+
+
+def parse_approval(text: str):
+    """Turn a spoken answer into a permission decision, or None if it's unclear."""
+    from ..tools.permissions import Decision
+
+    text = _NO_PROBLEM.sub("yes", text)
+    if _NO.search(text):
+        return Decision.DENY
+    if _YES.search(text) or _ALWAYS.search(text):
+        return Decision.ALLOW_SESSION if _ALWAYS.search(text) else Decision.ALLOW
+    return None
+
+
 _GOODBYE = re.compile(r"^(that'?s all|goodbye|bye|thanks?,? that'?s it|stop listening|never mind)\b", re.I)
 
 
@@ -78,6 +96,21 @@ class VoiceLoop:
         self.tts.speak(clean_for_speech(reply.text))
         self.mic.clear()  # drop anything the mic picked up while we were talking
         return reply.text
+
+    def approve(self, request):
+        """Ask out loud before Aureon acts. Anything but a clear yes is a no."""
+        from ..tools.permissions import Decision
+
+        question = f"Can I {request.summary}? Say yes or no."
+        for attempt in range(2):
+            self.on_event("approval", {"summary": request.summary, "preview": request.preview})
+            self.tts.speak(clean_for_speech(question if attempt == 0 else "Sorry, yes or no?"))
+            self.mic.clear()
+            answer = self.listen(timeout=8.0)
+            decision = parse_approval(answer) if answer else None
+            if decision is not None:
+                return decision
+        return Decision.DENY
 
     def conversation(self, first_text: str = "") -> None:
         """One conversation: answer, then keep listening for follow-ups without the wake word."""
