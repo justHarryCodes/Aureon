@@ -54,6 +54,17 @@ def test_edit_file_needs_unique_text(ws, files):
     assert (ws.root / "a.py").read_text() == "y = 2\ny = 2\n"
 
 
+def test_windows_line_endings_are_kept(ws, files):
+    path = ws.root / "win.py"
+    path.write_bytes(b"a = 1\r\nb = 2\r\n")
+    assert files("edit_file", path="win.py", old_text="a = 1\nb = 2", new_text="a = 3\nb = 4").ok
+    assert path.read_bytes() == b"a = 3\r\nb = 4\r\n"
+    assert files("write_file", path="win.py", content="c = 5\n").ok
+    assert path.read_bytes() == b"c = 5\r\n"
+    assert files("write_file", path="unix.py", content="x\n").ok
+    assert (ws.root / "unix.py").read_bytes() == b"x\n"
+
+
 def test_write_preview_is_a_diff(ws):
     tools = {t.name: t for t in make_file_tools(ws)}
     (ws.root / "a.txt").write_text("old\n")

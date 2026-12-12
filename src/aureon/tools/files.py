@@ -56,6 +56,21 @@ def _read_text(path: Path) -> str:
     return data.decode("utf-8", errors="replace")
 
 
+def _split_newlines(text: str) -> tuple[str, str]:
+    """Return the text with plain \\n line endings, and the ending the file used."""
+    if "\r\n" in text:
+        return text.replace("\r\n", "\n"), "\r\n"
+    return text, "\n"
+
+
+def _write_text(path: Path, text: str, newline: str = "\n") -> None:
+    """Write exactly these characters, with the given line ending (no Windows translation)."""
+    if newline != "\n":
+        text = text.replace("\r\n", "\n").replace("\n", newline)
+    with path.open("w", encoding="utf-8", newline="") as handle:
+        handle.write(text)
+
+
 def _diff(old: str, new: str, name: str, limit: int = 60) -> str:
     lines = list(
         difflib.unified_diff(
@@ -131,12 +146,18 @@ def make_file_tools(workspace: Workspace) -> list[Tool]:
         if p.exists() and not overwrite:
             raise ToolError(f"{p} already exists")
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(content, encoding="utf-8")
+        # Keep Windows line endings if the file already had them.
+        try:
+            newline = _split_newlines(_read_text(p))[1] if p.is_file() else "\n"
+        except ToolError:  # replacing a binary or huge file
+            newline = "\n"
+        _write_text(p, content, newline)
         return ToolResult(True, f"Wrote {len(content)} characters to {p}", files=[str(p)])
 
     def edit_file(path: str, old_text: str, new_text: str, replace_all: bool = False) -> ToolResult:
         p = workspace.resolve(path)
-        text = _read_text(p)
+        text, newline = _split_newlines(_read_text(p))
+        old_text, new_text = old_text.replace("\r\n", "\n"), new_text.replace("\r\n", "\n")
         count = text.count(old_text)
         if count == 0:
             raise ToolError("old_text wasn't found. Read the file again and copy the text exactly.")
@@ -145,7 +166,7 @@ def make_file_tools(workspace: Workspace) -> list[Tool]:
                 f"old_text appears {count} times. Include more surrounding lines, or set replace_all."
             )
         updated = text.replace(old_text, new_text) if replace_all else text.replace(old_text, new_text, 1)
-        p.write_text(updated, encoding="utf-8")
+        _write_text(p, updated, newline)
         return ToolResult(True, f"Edited {p} ({count if replace_all else 1} change)", files=[str(p)])
 
     def make_directory(path: str) -> str:
@@ -155,16 +176,14 @@ def make_file_tools(workspace: Workspace) -> list[Tool]:
 
     def write_preview(args: dict) -> str:
         p = workspace.resolve(args["path"])
-        old = _read_text(p) if p.is_file() else ""
-        return _diff(old, args.get("content", ""), p.name)
+        old = _split_newlines(_read_text(p))[0] if p.is_file() else ""
+        return _diff(old, args.get("content", "").replace("\r\n", "\n"), p.name)
 
     def edit_preview(args: dict) -> str:
         p = workspace.resolve(args["path"])
-        old = _read_text(p)
-        if args.get("replace_all"):
-            new = old.replace(args["old_text"], args["new_text"])
-        else:
-            new = old.replace(args["old_text"], args["new_text"], 1)
+        old = _split_newlines(_read_text(p))[0]
+        before, after = args["old_text"].replace("\r\n", "\n"), args["new_text"].replace("\r\n", "\n")
+        new = old.replace(before, after) if args.get("replace_all") else old.replace(before, after, 1)
         return _diff(old, new, p.name)
 
     def target(args: dict) -> str:
